@@ -38,7 +38,8 @@
     .brand h1{font-size:var(--t-xl);line-height:1.1;letter-spacing:-.03em}
     .brand p,.txm{color:var(--txm);font-size:var(--t-sm)}
     .theme-btn{min-width:44px;min-height:44px;border-radius:var(--r-full);border:1px solid var(--bdr);background:var(--surf2);box-shadow:var(--sh-sm);font-size:1.1rem}
-    .layout{display:grid;grid-template-columns:minmax(320px,400px) minmax(0,1fr);gap:var(--sp6);align-items:start}
+    .layout{display:grid;grid-template-columns:minmax(320px,400px) minmax(0,1fr);gap:var(--sp6);align-items:start;min-width:0}
+    .layout>*{min-width:0}
     .panel{background:color-mix(in srgb,var(--surf) 90%,transparent);border:1px solid var(--bdr);border-radius:var(--r-xl);box-shadow:var(--sh-md)}
     .pi{padding:var(--sp5)}
     .panel h2{font-size:var(--t-lg);margin-bottom:var(--sp2)}
@@ -237,6 +238,18 @@
     .copy-hint.warn{color:var(--warn);font-weight:700}
     @media(max-width:640px){.copy-fields{grid-template-columns:1fr}}
 
+    /* Mobile saved-shifts drawer */
+    .mobile-only{display:none!important}
+    .mobile-sheet{position:fixed;inset:0;z-index:9000;display:none;align-items:flex-end;background:rgba(0,0,0,.48)}
+    .mobile-sheet.open{display:flex}
+    .mobile-sheet-panel{width:100%;max-height:82vh;overflow:auto;background:var(--surf);border:1px solid var(--bdr);border-bottom:none;border-radius:var(--r-xl) var(--r-xl) 0 0;padding:var(--sp4) var(--sp4) calc(var(--sp4) + env(safe-area-inset-bottom));box-shadow:0 -12px 32px rgba(0,0,0,.28);display:grid;gap:var(--sp3)}
+    .mobile-sheet-head{display:flex;justify-content:space-between;align-items:center;gap:var(--sp3);position:sticky;top:calc(-1 * var(--sp4));background:var(--surf);padding:var(--sp4) 0 var(--sp2);z-index:1}
+    .mobile-sheet-head h3{font-size:var(--t-lg)}
+    .mobile-sheet-close{min-width:44px;min-height:44px;border-radius:var(--r-full);border:1px solid var(--bdr);background:var(--surf2);font-size:1rem}
+    body.mobile-sheet-open{overflow:hidden}
+    @media(max-width:768px){.mobile-only{display:inline-flex!important}}
+    @media(min-width:769px){.mobile-sheet{display:none!important}}
+
     /* Share box */
     #shareArea{scroll-margin-top:var(--sp4)}
     .share-box{margin-top:var(--sp4);padding:var(--sp5);background:color-mix(in srgb,var(--prhl) 55%,var(--surf2));border:2px solid var(--pri);border-radius:var(--r-lg);display:grid;gap:var(--sp3);animation:fadeIn .35s ease}
@@ -378,6 +391,19 @@
       <div class="pwd-row">
         <button class="btn btn-p" id="copyConfirm" style="flex:1">Crea copia</button>
         <button class="btn" id="copyCancel" style="flex:1">Annulla</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile saved-shifts drawer -->
+  <div class="mobile-sheet" id="mobileSavedSheet" aria-hidden="true">
+    <div class="mobile-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="mobileSavedTitle">
+      <div class="mobile-sheet-head">
+        <h3 id="mobileSavedTitle">Turni salvati</h3>
+        <button type="button" class="mobile-sheet-close" id="mobileSavedClose" aria-label="Chiudi">✕</button>
+      </div>
+      <div id="mobileSavedList" class="saved-list">
+        <div class="txm" style="font-size:var(--t-sm)">Caricamento…</div>
       </div>
     </div>
   </div>
@@ -562,17 +588,20 @@
       password: DELETE_PWD,
       title: '🗑 Elimina turno',
       text: `Inserisci la password di eliminazione per eliminare «${item.title}».`,
-      error: 'Password errata. Il turno non è stato eliminato.',
+      error: 'Per eliminare ci vuole grande password.',
     });
     let shiftIdMap      = {};
 
     const $ = id => document.getElementById(id);
+    const isMobileView = () => window.matchMedia('(max-width: 768px)').matches;
     const form       = $('form');
     const empList    = $('emplist');
     const empTpl     = $('empTpl');
     const statusEl   = $('status');
     const sheetEl    = $('sheet');
     const savedEl    = $('savedList');
+    const mobileSavedEl    = $('mobileSavedList');
+    const mobileSavedSheet = $('mobileSavedSheet');
     const themeBtn   = $('themeBtn');
     const root       = document.documentElement;
 
@@ -724,17 +753,28 @@
       saveInlineBtn.style.minHeight = '36px';
       saveInlineBtn.innerHTML = '💾 Salva su D1';
       saveInlineBtn.addEventListener('click', () => saveSchedule());
+      const mobileSavedBtn = document.createElement('button');
+      mobileSavedBtn.type = 'button'; mobileSavedBtn.className = 'btn btn-s mobile-only';
+      mobileSavedBtn.style.minHeight = '36px';
+      mobileSavedBtn.innerHTML = '☰ Turni';
+      mobileSavedBtn.title = 'Apri i turni salvati';
+      mobileSavedBtn.addEventListener('click', openMobileSavedSheet);
+      hdActions.appendChild(mobileSavedBtn);
       hdActions.appendChild(lockBtn);
       hdActions.appendChild(saveInlineBtn);
       hdActions.appendChild(fsBtn);
       hd.querySelector('.sheet-title-row').appendChild(hdActions);
       wrap.appendChild(hd);
-      // Auto-enter full screen when table is generated
+      // Auto-enter full screen on desktop only; on mobile keep the sidebar reachable
       const layout = document.getElementById('main');
-      if (!layout.classList.contains('fullscreen')) {
+      if (isMobileView()) {
+        layout.classList.remove('fullscreen');
+      } else if (!layout.classList.contains('fullscreen')) {
         layout.classList.add('fullscreen');
-        fsBtn.innerHTML = '✕ Esci da schermo intero';
       }
+      fsBtn.innerHTML = layout.classList.contains('fullscreen')
+        ? '✕ Esci da schermo intero'
+        : '⛶ Schermo intero';
 
       /* ── Table ── */
       const tbl = document.createElement('table');
@@ -924,6 +964,13 @@
       wrap.appendChild(tbl);
       sheetEl.innerHTML = '';
       sheetEl.appendChild(wrap);
+      sheetEl.scrollLeft = 0;
+      sheetEl.scrollTop  = 0;
+      if (isMobileView()) {
+        requestAnimationFrame(() => {
+          document.getElementById('lbl-table')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+        });
+      }
     };
 
     /* ── API: update single shift ── */
@@ -970,40 +1017,68 @@
       } catch (err) { setStatus(err.message, 'e'); }
     };
 
+    /* ── Mobile saved-shifts drawer ── */
+    const openMobileSavedSheet = () => {
+      if (!isMobileView()) return;
+      mobileSavedSheet.classList.add('open');
+      mobileSavedSheet.setAttribute('aria-hidden', 'false');
+      document.body.classList.add('mobile-sheet-open');
+      fetchSaved();
+    };
+
+    const closeMobileSavedSheet = () => {
+      if (!mobileSavedSheet) return;
+      mobileSavedSheet.classList.remove('open');
+      mobileSavedSheet.setAttribute('aria-hidden', 'true');
+      document.body.classList.remove('mobile-sheet-open');
+    };
+
     /* ── API: fetch saved list ── */
+    const renderSavedItems = (container, schedules) => {
+      container.innerHTML = '';
+      schedules.forEach(item => {
+        const el = document.createElement('div'); el.className = 'si';
+        el.innerHTML = `
+          <div>
+            <div class="si-title">${item.title}</div>
+            <div class="si-sub">${item.week_start} → ${item.week_end}</div>
+          </div>`;
+        const acts = document.createElement('div'); acts.className = 'si-acts';
+        const openBtn = document.createElement('button'); openBtn.className='btn btn-s'; openBtn.textContent='Apri'; openBtn.style.minHeight='36px';
+        const delBtn  = document.createElement('button'); delBtn.className='btn btn-s'; delBtn.textContent='Elimina'; delBtn.style.minHeight='36px';
+        const shareBtn = document.createElement('button'); shareBtn.className='btn btn-s'; shareBtn.textContent='🔗'; shareBtn.title='Copia link'; shareBtn.style.minHeight='36px';
+        shareBtn.addEventListener('click', () => {
+          const url = `${window.location.origin}/turni?id=${item.id}`;
+          navigator.clipboard.writeText(url).then(()=>{ shareBtn.textContent='✓'; setTimeout(()=>shareBtn.textContent='🔗',2000); });
+        });
+        const copyBtn = document.createElement('button'); copyBtn.className='btn btn-s'; copyBtn.textContent='Copia'; copyBtn.title='Duplica questo turno con nuove date'; copyBtn.style.minHeight='36px';
+        copyBtn.addEventListener('click', () => { closeMobileSavedSheet(); openCopyDialog(item); });
+        openBtn.addEventListener('click', () => { closeMobileSavedSheet(); loadSchedule(item.id); });
+        delBtn.addEventListener('click',  () => { closeMobileSavedSheet(); deleteSchedule(item); });
+        acts.append(shareBtn, copyBtn, openBtn, delBtn); el.appendChild(acts); container.appendChild(el);
+      });
+    };
+
     const fetchSaved = async () => {
-      savedEl.innerHTML = '<div class="txm" style="font-size:var(--t-sm)"><span class="loader"></span> Caricamento…</div>';
+      const loading = '<div class="txm" style="font-size:var(--t-sm)"><span class="loader"></span> Caricamento…</div>';
+      savedEl.innerHTML = loading;
+      if (mobileSavedEl) mobileSavedEl.innerHTML = loading;
       try {
         const r    = await fetch('/api/schedules');
         const data = await r.json();
-        if (!data.schedules?.length) {
-          savedEl.innerHTML = '<div class="txm" style="font-size:var(--t-sm)">Nessun turno salvato ancora.</div>';
+        const schedules = data.schedules || [];
+        if (!schedules.length) {
+          const empty = '<div class="txm" style="font-size:var(--t-sm)">Nessun turno salvato ancora.</div>';
+          savedEl.innerHTML = empty;
+          if (mobileSavedEl) mobileSavedEl.innerHTML = empty;
           return;
         }
-        savedEl.innerHTML = '';
-        data.schedules.forEach(item => {
-          const el = document.createElement('div'); el.className = 'si';
-          el.innerHTML = `
-            <div>
-              <div class="si-title">${item.title}</div>
-              <div class="si-sub">${item.week_start} → ${item.week_end}</div>
-            </div>`;
-          const acts = document.createElement('div'); acts.className = 'si-acts';
-          const openBtn = document.createElement('button'); openBtn.className='btn btn-s'; openBtn.textContent='Apri'; openBtn.style.minHeight='36px';
-          const delBtn  = document.createElement('button'); delBtn.className='btn btn-s'; delBtn.textContent='Elimina'; delBtn.style.minHeight='36px';
-          const shareBtn = document.createElement('button'); shareBtn.className='btn btn-s'; shareBtn.textContent='🔗'; shareBtn.title='Copia link'; shareBtn.style.minHeight='36px';
-          shareBtn.addEventListener('click', () => {
-            const url = `${window.location.origin}/turni?id=${item.id}`;
-            navigator.clipboard.writeText(url).then(()=>{ shareBtn.textContent='✓'; setTimeout(()=>shareBtn.textContent='🔗',2000); });
-          });
-          const copyBtn = document.createElement('button'); copyBtn.className='btn btn-s'; copyBtn.textContent='Copia'; copyBtn.title='Duplica questo turno con nuove date'; copyBtn.style.minHeight='36px';
-          copyBtn.addEventListener('click', () => openCopyDialog(item));
-          openBtn.addEventListener('click', () => loadSchedule(item.id));
-          delBtn.addEventListener('click',  () => deleteSchedule(item));
-          acts.append(shareBtn, copyBtn, openBtn, delBtn); el.appendChild(acts); savedEl.appendChild(el);
-        });
+        renderSavedItems(savedEl, schedules);
+        if (mobileSavedEl) renderSavedItems(mobileSavedEl, schedules);
       } catch {
-        savedEl.innerHTML = '<div class="txm" style="font-size:var(--t-sm)">Impossibile connettersi a D1.</div>';
+        const error = '<div class="txm" style="font-size:var(--t-sm)">Impossibile connettersi a D1.</div>';
+        savedEl.innerHTML = error;
+        if (mobileSavedEl) mobileSavedEl.innerHTML = error;
       }
     };
 
@@ -1205,8 +1280,10 @@
       $('copyLinkBtn').addEventListener('click', function() {
         navigator.clipboard.writeText(url).then(() => { this.textContent = '✓ Copiato!'; setTimeout(()=>this.textContent='Copia link',2000); });
       });
-      // Scroll automatico al box del link
-      setTimeout(() => shareArea.scrollIntoView({ behavior:'smooth', block:'nearest' }), 100);
+      // Scroll automatico al box del link (solo desktop: su mobile porterebbe via dalla tabella)
+      if (!isMobileView()) {
+        setTimeout(() => shareArea.scrollIntoView({ behavior:'smooth', block:'nearest' }), 100);
+      }
     };
 
     /* ── iCalendar export ── */
@@ -1291,6 +1368,26 @@
     });
     $('refreshBtn').addEventListener('click', fetchSaved);
     $('printBtn').addEventListener('click', () => window.print());
+
+    /* ── Mobile saved-shifts drawer events ── */
+    if ($('mobileSavedClose')) $('mobileSavedClose').addEventListener('click', closeMobileSavedSheet);
+    if (mobileSavedSheet) {
+      mobileSavedSheet.addEventListener('click', e => {
+        if (e.target === e.currentTarget) closeMobileSavedSheet();
+      });
+    }
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeMobileSavedSheet();
+    });
+    window.addEventListener('resize', () => {
+      if (!isMobileView()) closeMobileSavedSheet();
+    });
+
+    /* ── Deep link: /turni?id=… ── */
+    const deepLinkId = new URLSearchParams(window.location.search).get('id');
+    if (deepLinkId && /^\d+$/.test(deepLinkId)) {
+      loadSchedule(Number(deepLinkId));
+    }
 
     resetEmps();
     fetchSaved();
