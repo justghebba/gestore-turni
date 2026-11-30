@@ -250,6 +250,41 @@
     @media(max-width:768px){.mobile-only{display:inline-flex!important}}
     @media(min-width:769px){.mobile-sheet{display:none!important}}
 
+    /* Mobile schedule cards */
+    .m-view-toggle{display:flex;gap:var(--sp2);padding:var(--sp3) var(--sp4);background:var(--surf2);border-bottom:1px solid var(--div)}
+    .m-view-toggle button{flex:1;min-height:44px;border-radius:var(--r-full);border:1px solid var(--bdr);background:var(--surf);color:var(--txm);font:inherit;font-size:.85rem;font-weight:700;cursor:pointer;padding:0 var(--sp2)}
+    .m-view-toggle button.on{background:var(--pri);border-color:var(--pri);color:var(--txi)}
+    .m-cards{display:grid;gap:var(--sp3);padding:var(--sp3)}
+    .m-card{background:var(--surf2);border:1px solid var(--bdr);border-radius:var(--r-lg);overflow:hidden;box-shadow:var(--sh-sm)}
+    .m-card-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp2);padding:var(--sp3);background:color-mix(in srgb,var(--prhl) 32%,var(--surf2));border-bottom:1px solid var(--div)}
+    .m-card-title{font-weight:700;font-size:var(--t-sm);letter-spacing:.02em;text-transform:uppercase;word-break:break-word;min-width:0}
+    .m-day-total{font-size:.78rem;font-weight:700;color:var(--txm);white-space:nowrap}
+    .m-ics-btn{min-height:36px;min-width:40px;border-radius:var(--r-full);border:1px solid var(--bdr);background:var(--surf);font-size:.95rem;cursor:pointer;padding:0 var(--sp2);flex-shrink:0}
+    .m-day-row{display:grid;grid-template-columns:76px minmax(0,1fr);gap:var(--sp2);align-items:center;padding:var(--sp2) var(--sp3);border-bottom:1px solid var(--div)}
+    .m-day-row:last-child{border-bottom:none}
+    .m-day-name{display:flex;flex-direction:column;gap:1px;font-weight:700;font-size:.76rem;line-height:1.15;text-transform:uppercase;color:var(--txm);word-break:break-word;min-width:0}
+    .m-day-name span:last-child{font-weight:500;font-size:.72rem;text-transform:none}
+    .m-day-input{min-width:0}
+    .m-day-input .shift-wrap{min-width:0}
+    .m-day-input .cell-sel{min-height:44px;font-size:16px;text-align:left;text-align-last:left;padding:0 var(--sp3)}
+    .m-day-input .altro-input{font-size:16px;min-height:38px}
+    .m-day-input[data-altro="1"] .altro-input{display:block}
+    .m-card-foot{padding:var(--sp2) var(--sp3);background:color-mix(in srgb,var(--off) 60%,var(--surf2));font-size:.8rem;font-weight:700;color:var(--tx)}
+
+    /* Mobile bottom navigation */
+    .mobile-nav{display:none}
+    @media(max-width:768px){
+      .mobile-nav{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;position:fixed;left:0;right:0;bottom:0;z-index:8000;background:var(--surf);border-top:1px solid var(--bdr);box-shadow:0 -6px 20px rgba(0,0,0,.10);padding-bottom:env(safe-area-inset-bottom)}
+      .mnav-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;border:none;background:none;color:var(--txm);font:inherit;font-size:.68rem;font-weight:700;cursor:pointer;padding:4px}
+      .mnav-btn .mnav-ico{font-size:1.15rem;line-height:1}
+      .mnav-btn:active{background:var(--off)}
+      .page{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+      .pwd-overlay{align-items:flex-end}
+      .pwd-box{width:100%;max-width:100%;max-height:90vh;overflow:auto;border-radius:var(--r-xl) var(--r-xl) 0 0;padding:var(--sp5) var(--sp4) calc(var(--sp4) + env(safe-area-inset-bottom))}
+      .fld input,.fld select,.er input,.er select,.copy-box input{font-size:16px}
+    }
+    @media print{.mobile-nav{display:none!important}}
+
     /* Share box */
     #shareArea{scroll-margin-top:var(--sp4)}
     .share-box{margin-top:var(--sp4);padding:var(--sp5);background:color-mix(in srgb,var(--prhl) 55%,var(--surf2));border:2px solid var(--pri);border-radius:var(--r-lg);display:grid;gap:var(--sp3);animation:fadeIn .35s ease}
@@ -518,6 +553,14 @@
     </main>
   </div>
 
+  <!-- Mobile bottom navigation -->
+  <nav class="mobile-nav" id="mobileNav" aria-label="Navigazione mobile">
+    <button type="button" class="mnav-btn" id="mnavTurni"><span class="mnav-ico" aria-hidden="true">☰</span>Turni</button>
+    <button type="button" class="mnav-btn" id="mnavConfig"><span class="mnav-ico" aria-hidden="true">⚙</span>Config</button>
+    <button type="button" class="mnav-btn" id="mnavTable"><span class="mnav-ico" aria-hidden="true">▦</span>Tabella</button>
+    <button type="button" class="mnav-btn" id="mnavSave"><span class="mnav-ico" aria-hidden="true">💾</span>Salva</button>
+  </nav>
+
   <template id="empTpl">
     <div class="er">
       <div class="fld"><label>Nome</label><input type="text" class="emp-name" maxlength="60" placeholder="Es. Mario Rossi" required></div>
@@ -594,6 +637,11 @@
 
     const $ = id => document.getElementById(id);
     const isMobileView = () => window.matchMedia('(max-width: 768px)').matches;
+    const MOBILE_VIEW_KEY = 'mobileViewMode';
+    let mobileViewMode = localStorage.getItem(MOBILE_VIEW_KEY) === 'day' ? 'day' : 'emp';
+    let lastRender = null;
+    let printRestore = null;
+    let lastMobileFlag = isMobileView();
     const form       = $('form');
     const empList    = $('emplist');
     const empTpl     = $('empTpl');
@@ -701,11 +749,13 @@
     };
 
     /* ── Render table ── */
-    const renderTable = (payload, sidMap = {}) => {
+    const renderTable = (payload, sidMap = {}, opts = {}) => {
       const s     = parseDate(payload.week_start);
       const e     = parseDate(payload.week_end);
       const dates = range(s, e);
       const label = payload.title || `Turni dal ${fmt(s)} al ${fmt(e)}`;
+      const mobile = isMobileView() && !opts.forceTable;
+      let afterShiftChange = null;
 
       const wrap = document.createElement('div');
 
@@ -861,6 +911,7 @@
             if (!await requireUnlock()) {
               // Revert selection
               [...sel.options].forEach(o => { o.selected = o.value === (sel._prevVal || prevVal); });
+              if (afterShiftChange) afterShiftChange();
               return;
             }
             sel._prevVal = v;
@@ -871,6 +922,7 @@
             if (a) { td.dataset.altro = '1'; } else { delete td.dataset.altro; }
             if (!a) { sel.dataset.note = ''; altroInp.value = ''; }
             applyShiftCls(sel); recalc(); recalcCols();
+            if (afterShiftChange) afterShiftChange();
             // auto-sync disabilitato: usa 'Salva su D1' per sincronizzare
           });
           sel._prevVal = val;
@@ -938,6 +990,141 @@
       };
       recalcCols();
 
+      /* ── Mobile cards ──
+         Reuse the live <select> controls built above: they are moved from the
+         (unused) table into card rows, so editing/saving behaves identically. */
+      const snapshotEmp = empName => Object.fromEntries(dates.map(d => {
+        const sel = empSelectsMap[empName]?.[iso(d)];
+        if (!sel) return [iso(d), 'Dayoff'];
+        if (sel.value === 'Altro') {
+          const note = (sel.dataset.note || '').trim();
+          return [iso(d), note ? `Altro: ${note}` : 'Altro'];
+        }
+        return [iso(d), sel.value];
+      }));
+
+      const tally = sels => sels.reduce((t, sel) => {
+        const v = sel.value;
+        if (v === 'Pranzo') t.p++;
+        else if (v === 'Cena') t.c++;
+        else if (v === 'Pranzo + Cena') { t.p++; t.c++; }
+        else if (v === 'P 📞') t.rp++;
+        else if (v === 'C 📞') t.rc++;
+        else if (v === 'P+C 📞') { t.rp++; t.rc++; }
+        return t;
+      }, { p: 0, c: 0, rp: 0, rc: 0 });
+
+      const totalText = (t, short) => {
+        let txt = short ? `P:${t.p} · C:${t.c}` : `☀ ${t.p} pranzi · 🌙 ${t.c} cene`;
+        if (t.rp || t.rc) {
+          const phones = [t.rp ? `P:${t.rp}` : '', t.rc ? `C:${t.rc}` : ''].filter(Boolean).join(' ');
+          txt += ` · 📞 ${phones}`;
+        }
+        return txt;
+      };
+
+      const buildMobileView = () => {
+        const box = document.createElement('div');
+        box.className = 'm-mobile-wrap';
+
+        const toggle = document.createElement('div');
+        toggle.className = 'm-view-toggle';
+        [['emp', 'Per dipendente'], ['day', 'Per giorno']].forEach(([mode, text]) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.textContent = text;
+          if (mobileViewMode === mode) b.classList.add('on');
+          b.addEventListener('click', () => {
+            if (mobileViewMode === mode) return;
+            mobileViewMode = mode;
+            localStorage.setItem(MOBILE_VIEW_KEY, mode);
+            const live = getLivePayload ? getLivePayload() : payload;
+            renderTable(live, sidMap);
+          });
+          toggle.appendChild(b);
+        });
+        box.appendChild(toggle);
+
+        const cards = document.createElement('div');
+        cards.className = 'm-cards';
+        const mounted = [];
+        const recalcs = [];
+
+        // Move an existing .shift-wrap control into a mobile host element.
+        const mountControl = (empName, d, host) => {
+          const sel = empSelectsMap[empName]?.[iso(d)];
+          if (!sel) return null;
+          const cellWrap = sel.parentElement; // .shift-wrap
+          if (sel.value === 'Altro') host.dataset.altro = '1';
+          host.appendChild(cellWrap);
+          mounted.push({ sel, host });
+          return sel;
+        };
+
+        if (mobileViewMode === 'day') {
+          dates.forEach(d => {
+            const card = document.createElement('div'); card.className = 'm-card';
+            const head = document.createElement('div'); head.className = 'm-card-head';
+            const title = document.createElement('div'); title.className = 'm-card-title';
+            title.textContent = `${DAYS_IT[d.getDay()]} ${fmt(d)}`;
+            const tot = document.createElement('div'); tot.className = 'm-day-total';
+            head.append(title, tot); card.appendChild(head);
+            const sels = [];
+            payload.employees.forEach(emp => {
+              const row = document.createElement('div'); row.className = 'm-day-row';
+              const name = document.createElement('div'); name.className = 'm-day-name';
+              name.textContent = emp.name;
+              const host = document.createElement('div'); host.className = 'm-day-input';
+              const sel = mountControl(emp.name, d, host);
+              if (sel) sels.push(sel);
+              row.append(name, host); card.appendChild(row);
+            });
+            const recalc = () => { tot.textContent = totalText(tally(sels), true); };
+            recalcs.push(recalc);
+            cards.appendChild(card);
+          });
+        } else {
+          payload.employees.forEach(emp => {
+            const card = document.createElement('div'); card.className = 'm-card';
+            const head = document.createElement('div'); head.className = 'm-card-head';
+            const title = document.createElement('div'); title.className = 'm-card-title';
+            title.textContent = emp.name;
+            const icsBtn = document.createElement('button');
+            icsBtn.type = 'button'; icsBtn.className = 'm-ics-btn'; icsBtn.textContent = '📅';
+            icsBtn.title = 'Aggiungi al calendario';
+            icsBtn.addEventListener('click', () => downloadICS(emp.name, snapshotEmp(emp.name)));
+            head.append(title, icsBtn); card.appendChild(head);
+            const sels = [];
+            dates.forEach(d => {
+              const row = document.createElement('div'); row.className = 'm-day-row';
+              const name = document.createElement('div'); name.className = 'm-day-name';
+              name.innerHTML = `<span>${DAYS_IT[d.getDay()].slice(0, 3)}</span><span>${fmt(d)}</span>`;
+              const host = document.createElement('div'); host.className = 'm-day-input';
+              const sel = mountControl(emp.name, d, host);
+              if (sel) sels.push(sel);
+              row.append(name, host); card.appendChild(row);
+            });
+            const foot = document.createElement('div'); foot.className = 'm-card-foot';
+            card.appendChild(foot);
+            const recalc = () => { foot.textContent = totalText(tally(sels), false); };
+            recalcs.push(recalc);
+            cards.appendChild(card);
+          });
+        }
+
+        const recalcAll = () => {
+          recalcs.forEach(fn => fn());
+          mounted.forEach(({ sel, host }) => {
+            if (sel.value === 'Altro') host.dataset.altro = '1';
+            else delete host.dataset.altro;
+          });
+        };
+        afterShiftChange = recalcAll;
+        recalcAll();
+
+        box.appendChild(cards);
+        return box;
+      };
+
       // Build live payload by reading current table cell values (not form)
       getLivePayload = () => ({
         title:      payload.title,
@@ -961,12 +1148,17 @@
       });
 
       tbl.appendChild(tbody);
-      wrap.appendChild(tbl);
+      if (mobile) {
+        wrap.appendChild(buildMobileView());
+      } else {
+        wrap.appendChild(tbl);
+      }
       sheetEl.innerHTML = '';
       sheetEl.appendChild(wrap);
       sheetEl.scrollLeft = 0;
       sheetEl.scrollTop  = 0;
-      if (isMobileView()) {
+      lastRender = { payload, sidMap, mobile };
+      if (mobile) {
         requestAnimationFrame(() => {
           document.getElementById('lbl-table')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
         });
@@ -1380,8 +1572,26 @@
       if (e.key === 'Escape') closeMobileSavedSheet();
     });
     window.addEventListener('resize', () => {
-      if (!isMobileView()) closeMobileSavedSheet();
+      const nowMobile = isMobileView();
+      if (!nowMobile) closeMobileSavedSheet();
+      if (nowMobile !== lastMobileFlag) {
+        lastMobileFlag = nowMobile;
+        if (lastRender) {
+          const live = getLivePayload ? getLivePayload() : lastRender.payload;
+          renderTable(live, lastRender.sidMap);
+        }
+      }
     });
+
+    /* ── Mobile bottom navigation ── */
+    const scrollToId = id => document.getElementById(id)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    $('mnavTurni')?.addEventListener('click', openMobileSavedSheet);
+    $('mnavConfig')?.addEventListener('click', () => {
+      document.getElementById('main')?.classList.remove('fullscreen');
+      scrollToId('lbl-config');
+    });
+    $('mnavTable')?.addEventListener('click', () => scrollToId('lbl-table'));
+    $('mnavSave')?.addEventListener('click', () => saveSchedule());
 
     /* ── Deep link: /turni?id=… ── */
     const deepLinkId = new URLSearchParams(window.location.search).get('id');
@@ -1432,6 +1642,22 @@
   });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && $('copyOverlay').classList.contains('open')) closeCopyModal();
+  });
+
+  /* ── Mobile print: temporarily render the desktop table ── */
+  window.addEventListener('beforeprint', () => {
+    if (isMobileView() && lastRender?.mobile) {
+      const live = getLivePayload ? getLivePayload() : lastRender.payload;
+      printRestore = { payload: live, sidMap: lastRender.sidMap };
+      renderTable(live, lastRender.sidMap, { forceTable: true });
+    }
+  });
+  window.addEventListener('afterprint', () => {
+    if (printRestore) {
+      const r = printRestore;
+      printRestore = null;
+      renderTable(r.payload, r.sidMap);
+    }
   });
 
   /* ── Dynamic print scaling ── */
