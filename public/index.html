@@ -65,7 +65,7 @@
     .saved-list{display:grid;gap:var(--sp3)}
     .si{display:flex;justify-content:space-between;align-items:center;gap:var(--sp3);padding:var(--sp3);border:1px solid var(--bdr);border-radius:var(--r-lg);background:var(--surf2)}
     .si-title{font-weight:700;font-size:var(--t-sm)}.si-sub{color:var(--txm);font-size:.8rem}
-    .si-acts{display:flex;gap:var(--sp2);flex-shrink:0}
+    .si-acts{display:flex;gap:var(--sp2);flex-shrink:0;flex-wrap:wrap;justify-content:flex-end}
     .output-head{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:var(--sp4);margin-bottom:var(--sp5)}
     .sheet-card{background:var(--surf2);border:1px solid var(--bdr);border-radius:var(--r-xl);overflow:hidden}
     .sheet-scroll{overflow:auto}
@@ -223,6 +223,18 @@
     .lock-btn{background:none;border:none;cursor:pointer;font-size:1.1rem;padding:.2rem .4rem;border-radius:var(--r-md)}
     .lock-btn:hover{background:var(--off)}
 
+    /* Copy modal */
+    .copy-box{width:min(540px,92vw)}
+    .copy-source{line-height:1.45}
+    .copy-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp3)}
+    .copy-field{display:grid;gap:var(--sp2);min-width:0}
+    .copy-field.full{grid-column:1/-1}
+    .copy-field label{font-size:var(--t-sm);font-weight:700}
+    .copy-field input{letter-spacing:normal}
+    .copy-hint{font-size:var(--t-sm);color:var(--txm)}
+    .copy-hint.warn{color:var(--warn);font-weight:700}
+    @media(max-width:640px){.copy-fields{grid-template-columns:1fr}}
+
     /* Share box */
     #shareArea{scroll-margin-top:var(--sp4)}
     .share-box{margin-top:var(--sp4);padding:var(--sp5);background:color-mix(in srgb,var(--prhl) 55%,var(--surf2));border:2px solid var(--pri);border-radius:var(--r-lg);display:grid;gap:var(--sp3);animation:fadeIn .35s ease}
@@ -336,6 +348,34 @@
       <div class="pwd-row">
         <button class="btn btn-p" id="pwdConfirm" style="flex:1">Conferma</button>
         <button class="btn" id="pwdCancel" style="flex:1">Annulla</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Copy modal -->
+  <div class="pwd-overlay" id="copyOverlay" role="dialog" aria-modal="true" aria-labelledby="copyTitle">
+    <div class="pwd-box copy-box">
+      <h3 id="copyTitle">📋 Copia turno</h3>
+      <p id="copySource" class="copy-source"></p>
+      <div class="copy-fields">
+        <div class="copy-field">
+          <label for="copyStart">Data inizio</label>
+          <input type="date" id="copyStart">
+        </div>
+        <div class="copy-field">
+          <label for="copyEnd">Data fine</label>
+          <input type="date" id="copyEnd">
+        </div>
+        <div class="copy-field full">
+          <label for="copyName">Titolo nuova tabella</label>
+          <input type="text" id="copyName" maxlength="120" placeholder="Lascia vuoto per usare le date">
+        </div>
+      </div>
+      <p class="copy-hint" id="copyHint"></p>
+      <div class="pwd-err" id="copyErr"></div>
+      <div class="pwd-row">
+        <button class="btn btn-p" id="copyConfirm" style="flex:1">Crea copia</button>
+        <button class="btn" id="copyCancel" style="flex:1">Annulla</button>
       </div>
     </div>
   </div>
@@ -929,9 +969,11 @@
             const url = `${window.location.origin}/turni?id=${item.id}`;
             navigator.clipboard.writeText(url).then(()=>{ shareBtn.textContent='✓'; setTimeout(()=>shareBtn.textContent='🔗',2000); });
           });
+          const copyBtn = document.createElement('button'); copyBtn.className='btn btn-s'; copyBtn.textContent='Copia'; copyBtn.title='Duplica questo turno con nuove date'; copyBtn.style.minHeight='36px';
+          copyBtn.addEventListener('click', () => openCopyDialog(item));
           openBtn.addEventListener('click', () => loadSchedule(item.id));
           delBtn.addEventListener('click',  () => deleteSchedule(item.id));
-          acts.append(shareBtn, openBtn, delBtn); el.appendChild(acts); savedEl.appendChild(el);
+          acts.append(shareBtn, copyBtn, openBtn, delBtn); el.appendChild(acts); savedEl.appendChild(el);
         });
       } catch {
         savedEl.innerHTML = '<div class="txm" style="font-size:var(--t-sm)">Impossibile connettersi a D1.</div>';
@@ -985,6 +1027,124 @@
         setStatus('Turno eliminato.', 'ok');
         fetchSaved();
       } catch (err) { setStatus(err.message, 'e'); }
+    };
+
+    /* ── Copy schedule ── */
+    const addDays = (d, n) => { const c = new Date(d); c.setDate(c.getDate() + n); return c; };
+    let copySource = null;
+    let copyBusy   = false;
+
+    const hideCopyError = () => {
+      const err = $('copyErr');
+      err.textContent = '';
+      err.style.display = 'none';
+      $('copyHint').className = 'copy-hint';
+    };
+
+    const showCopyError = msg => {
+      const err = $('copyErr');
+      err.textContent = msg;
+      err.style.display = 'block';
+      $('copyHint').className = 'copy-hint warn';
+    };
+
+    const closeCopyModal = () => {
+      $('copyOverlay').classList.remove('open');
+      copySource = null;
+      copyBusy   = false;
+      $('copyConfirm').disabled = false;
+      $('copyConfirm').textContent = 'Crea copia';
+    };
+
+    const openCopyDialog = async item => {
+      if (!await requireUnlock()) return;
+      setStatus('Caricamento turno da copiare…');
+      try {
+        const r    = await fetch(`/api/schedules/${item.id}`);
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'Errore caricamento.');
+        const srcStart = parseDate(data.schedule.week_start);
+        const srcEnd   = parseDate(data.schedule.week_end);
+        if (!srcStart || !srcEnd || srcEnd < srcStart) throw new Error('Date del turno non valide.');
+        if (!Array.isArray(data.employees) || !data.employees.length) throw new Error('Il turno non ha dipendenti da copiare.');
+
+        const srcDates = range(srcStart, srcEnd).map(iso);
+        copySource = { ...data, srcDates };
+
+        const newStart = addDays(srcEnd, 1);
+        $('copySource').textContent =
+          `${data.schedule.title} · ${fmt(srcStart)} → ${fmt(srcEnd)} · ${srcDates.length} giorni · ${data.employees.length} dipendenti`;
+        $('copyStart').value = iso(newStart);
+        $('copyEnd').value   = iso(addDays(newStart, srcDates.length - 1));
+        $('copyName').value  = '';
+        $('copyHint').textContent = `La copia deve durare esattamente ${srcDates.length} giorni.`;
+        hideCopyError();
+        $('copyOverlay').classList.add('open');
+        setTimeout(() => $('copyStart').focus(), 60);
+        setStatus('');
+      } catch (err) { setStatus(err.message, 'e'); }
+    };
+
+    const copyValidationError = () => {
+      if (!copySource) return 'Nessun turno selezionato.';
+      const s = parseDate($('copyStart').value);
+      const e = parseDate($('copyEnd').value);
+      if (!s || !e) return 'Inserisci entrambe le date.';
+      if (e < s)    return 'La data finale deve essere uguale o successiva a quella iniziale.';
+      const expected = copySource.srcDates.length;
+      const actual   = range(s, e).length;
+      if (actual !== expected)
+        return `La nuova tabella deve durare esattamente ${expected} giorni (attuale: ${actual}). Controlla le date.`;
+      return '';
+    };
+
+    const confirmCopy = async () => {
+      if (copyBusy) return;
+      const err = copyValidationError();
+      if (err) { showCopyError(err); return; }
+
+      const s = parseDate($('copyStart').value);
+      const e = parseDate($('copyEnd').value);
+      const targetDates = range(s, e).map(iso);
+      const employees = copySource.employees.map(emp => {
+        const shifts = {};
+        targetDates.forEach((date, i) => {
+          shifts[date] = emp.shifts[copySource.srcDates[i]]?.type || 'Dayoff';
+        });
+        return { name: emp.name, shifts };
+      });
+      const payload = {
+        title:      $('copyName').value.trim(),
+        week_start: iso(s),
+        week_end:   iso(e),
+        employees,
+      };
+
+      copyBusy = true;
+      $('copyConfirm').disabled = true;
+      $('copyConfirm').textContent = 'Creazione…';
+      hideCopyError();
+      try {
+        const r = await fetch('/api/schedules', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const text = await r.text();
+        if (!text) throw new Error(`Risposta vuota dal server (HTTP ${r.status}).`);
+        let data;
+        try { data = JSON.parse(text); } catch (e) { throw new Error(`Risposta non valida: ${text.slice(0, 120)}`); }
+        if (!r.ok) throw new Error(data.error || 'Errore creazione copia.');
+        closeCopyModal();
+        await fetchSaved();
+        await loadSchedule(data.id);
+        setStatus('Copia creata e salvata su D1.', 'ok');
+      } catch (err) {
+        showCopyError(err.message);
+        copyBusy = false;
+        $('copyConfirm').disabled = false;
+        $('copyConfirm').textContent = 'Crea copia';
+      }
     };
 
     /* ── A11y font size ── */
@@ -1128,6 +1288,25 @@
   document.getElementById('pwdCancel').addEventListener('click', () => closePwdModal(false));
   document.getElementById('pwdOverlay').addEventListener('click', e => {
     if (e.target === e.currentTarget) closePwdModal(false);
+  });
+
+  /* ── Copy modal events ── */
+  $('copyCancel').addEventListener('click', closeCopyModal);
+  $('copyOverlay').addEventListener('click', e => {
+    if (e.target === e.currentTarget) closeCopyModal();
+  });
+  $('copyStart').addEventListener('change', () => {
+    if (!copySource) return;
+    const s = parseDate($('copyStart').value);
+    if (!s) return;
+    $('copyEnd').value = iso(addDays(s, copySource.srcDates.length - 1));
+  });
+  $('copyConfirm').addEventListener('click', confirmCopy);
+  $('copyName').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); confirmCopy(); }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && $('copyOverlay').classList.contains('open')) closeCopyModal();
   });
 
   /* ── Dynamic print scaling ── */
