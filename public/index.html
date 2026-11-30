@@ -63,9 +63,11 @@
     .status.e{color:var(--err)}.status.ok{color:var(--ok)}
     .saved-hd{font-size:var(--t-lg);margin:var(--sp6) 0 var(--sp3)}
     .saved-list{display:grid;gap:var(--sp3)}
-    .si{display:flex;justify-content:space-between;align-items:center;gap:var(--sp3);padding:var(--sp3);border:1px solid var(--bdr);border-radius:var(--r-lg);background:var(--surf2)}
+    .si{display:flex;justify-content:space-between;align-items:center;gap:var(--sp3);padding:var(--sp3);border:1px solid var(--bdr);border-radius:var(--r-lg);background:var(--surf2);flex-wrap:wrap}
+    .si>div:first-child{flex:1 1 150px;min-width:0}
     .si-title{font-weight:700;font-size:var(--t-sm)}.si-sub{color:var(--txm);font-size:.8rem}
-    .si-acts{display:flex;gap:var(--sp2);flex-shrink:0;flex-wrap:wrap;justify-content:flex-end}
+    .si-acts{display:flex;gap:var(--sp2);flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;margin-left:auto;max-width:100%}
+    .si-acts .btn{min-height:36px;padding:0 var(--sp3);font-size:.82rem}
     .output-head{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:var(--sp4);margin-bottom:var(--sp5)}
     .sheet-card{background:var(--surf2);border:1px solid var(--bdr);border-radius:var(--r-xl);overflow:hidden}
     .sheet-scroll{overflow:auto}
@@ -342,7 +344,7 @@
   <div class="pwd-overlay" id="pwdOverlay" role="dialog" aria-modal="true" aria-labelledby="pwdTitle">
     <div class="pwd-box">
       <h3 id="pwdTitle">🔒 Accesso riservato</h3>
-      <p>Se non sai la password, stai fermæ</p>
+      <p id="pwdText">Se non sai la password, stai fermæ</p>
       <input type="password" id="pwdInput" placeholder="Password…" autocomplete="off">
       <div class="pwd-err" id="pwdErr">Password errata. Trimone.</div>
       <div class="pwd-row">
@@ -514,14 +516,22 @@
     const PWD_HASH       = '7c9b8b6a3f2e1d0c5a4b3c2d1e0f9a8b'; // not the real check, see below
 
     /* ── Password modal ── */
-    const PWD = 'sushisushi';
-    let _pwdResolve = null;
+    const PWD        = 'sushisushi';
+    const DELETE_PWD = 'sushiman';
+    let _pwdResolve  = null;
+    let _pwdExpected = PWD;
+    let _pwdOnSuccess = null;
 
-    const askPassword = () => new Promise(resolve => {
-      _pwdResolve = resolve;
+    const askPassword = (opts = {}) => new Promise(resolve => {
+      _pwdResolve   = resolve;
+      _pwdExpected  = opts.password || PWD;
+      _pwdOnSuccess = opts.onSuccess || null;
       const overlay = document.getElementById('pwdOverlay');
       const input   = document.getElementById('pwdInput');
       const err     = document.getElementById('pwdErr');
+      document.getElementById('pwdTitle').textContent = opts.title || '🔒 Accesso riservato';
+      document.getElementById('pwdText').textContent  = opts.text  || 'Se non sai la password, stai fermæ';
+      err.textContent = opts.error || 'Password errata. Trimone.';
       input.value = ''; err.style.display = 'none';
       overlay.classList.add('open');
       setTimeout(() => input.focus(), 60);
@@ -529,14 +539,31 @@
 
     const closePwdModal = (ok) => {
       document.getElementById('pwdOverlay').classList.remove('open');
-      if (_pwdResolve) { _pwdResolve(ok); _pwdResolve = null; }
+      const resolve = _pwdResolve;
+      _pwdResolve   = null;
+      _pwdExpected  = PWD;
+      _pwdOnSuccess = null;
+      if (resolve) resolve(ok);
     };
 
     const requireUnlock = async () => {
       if (editUnlocked) return true;
-      const ok = await askPassword();
-      return ok;
+      return askPassword({
+        password: PWD,
+        onSuccess: () => {
+          editUnlocked = true;
+          const lockBtn = document.getElementById('lockBtn');
+          if (lockBtn) { lockBtn.textContent = '🔓'; lockBtn.title = 'Modifiche sbloccate'; }
+        },
+      });
     };
+
+    const requireDeleteUnlock = item => askPassword({
+      password: DELETE_PWD,
+      title: '🗑 Elimina turno',
+      text: `Inserisci la password di eliminazione per eliminare «${item.title}».`,
+      error: 'Password errata. Il turno non è stato eliminato.',
+    });
     let shiftIdMap      = {};
 
     const $ = id => document.getElementById(id);
@@ -972,7 +999,7 @@
           const copyBtn = document.createElement('button'); copyBtn.className='btn btn-s'; copyBtn.textContent='Copia'; copyBtn.title='Duplica questo turno con nuove date'; copyBtn.style.minHeight='36px';
           copyBtn.addEventListener('click', () => openCopyDialog(item));
           openBtn.addEventListener('click', () => loadSchedule(item.id));
-          delBtn.addEventListener('click',  () => deleteSchedule(item.id));
+          delBtn.addEventListener('click',  () => deleteSchedule(item));
           acts.append(shareBtn, copyBtn, openBtn, delBtn); el.appendChild(acts); savedEl.appendChild(el);
         });
       } catch {
@@ -1018,8 +1045,10 @@
     };
 
     /* ── API: delete schedule ── */
-    const deleteSchedule = async id => {
-      if (!confirm('Eliminare questo turno da D1?')) return;
+    const deleteSchedule = async item => {
+      const id = item.id;
+      if (!await requireDeleteUnlock(item)) return;
+      setStatus('Eliminazione in corso…');
       try {
         const r = await fetch(`/api/schedules/${id}`, { method: 'DELETE' });
         if (!r.ok) throw new Error((await r.json()).error || 'Errore eliminazione.');
@@ -1268,11 +1297,10 @@
   /* ── Password modal events ── */
   document.getElementById('pwdConfirm').addEventListener('click', () => {
     const val = document.getElementById('pwdInput').value;
-    if (val === PWD) {
-      editUnlocked = true;
-      // Update lock icon
-      const lockBtn = document.getElementById('lockBtn');
-      if (lockBtn) { lockBtn.textContent = '🔓'; lockBtn.title = 'Modifiche sbloccate'; }
+    if (val === _pwdExpected) {
+      const onSuccess = _pwdOnSuccess;
+      _pwdOnSuccess = null;
+      if (onSuccess) onSuccess();
       closePwdModal(true);
     } else {
       const err = document.getElementById('pwdErr');
